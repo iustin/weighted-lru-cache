@@ -65,16 +65,14 @@ jobs:
         run: cabal haddock all
 
   stack:
-    name: Stack (${{ matrix.name }})
+    name: Stack (${{ matrix.resolver }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: lts
-            args: ''
-          - name: nightly
-            args: '--resolver nightly'
+        resolver:
+          - lts
+          - nightly
 
     steps:
       - name: Checkout
@@ -87,9 +85,12 @@ jobs:
           stack-version: 'latest'
           stack-no-global: true
 
+      - name: Initialize Stack config for snapshot
+        run: stack --resolver ${{ matrix.resolver }} init --ignore-subdirs
+
       - name: Build, test, and build Haddock
         run: >-
-          stack ${{ matrix.args }} build
+          stack build
           --test
           --bench --no-run-benchmarks
           --haddock --no-haddock-deps
