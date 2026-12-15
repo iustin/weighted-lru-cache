@@ -1,0 +1,14 @@
+-- |
+-- Module      : Data.Cache.WeightedLRU
+-- Copyright   : (c) 2026 Iustin Pop
+-- License     : BSD-3-Clause
+-- Maintainer  : Iustin Pop <iustin@k1024.org>
+--
+-- A pure LRU cache bounded by the sum of caller-supplied entry weights.
+--
+-- This module is designed to be imported qualified:
+--
+-- @
+-- import qualified Data.Cache.WeightedLRU as LRU
+-- @
+module Data.Cache.WeightedLRU () where
