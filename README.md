@@ -1,7 +1,5 @@
 # weighted-lru-cache
 
-[![CI](https://github.com/iustin/weighted-lru-cache/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iustin/weighted-lru-cache/actions/workflows/ci.yml)
-
 A small, pure Haskell LRU cache where each entry carries a caller-supplied
 `Weight`, and least recently used entries are evicted until the total weight
 fits within a configured limit.
@@ -12,6 +10,8 @@ decoded images by byte size, parsed files by file size, or search results by
 row/item count). `weighted-lru-cache` bounds the sum of entry weights instead,
 while keeping a small dependency footprint (`base`, `psqueues`, `deepseq`) and
 no built-in concurrency policy.
+
+[![CI](https://github.com/iustin/weighted-lru-cache/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iustin/weighted-lru-cache/actions/workflows/ci.yml)
 
 ## Examples
 
@@ -94,6 +94,48 @@ lookupOrSearch (SearchCache ref) query runSearch = do
   read + variable-weight eviction workloads, since every `lookup` hit updates
   recency order.
 
+### Comparison with `lrucache` and `lrucaching`
+
+Passing weight `1` for every entry (with `Refuse` and `limit >= 1`) gives
+standard count-bounded LRU semantics matching both packages:
+
+- **vs. `lrucache`:** same `Ord k` keys, lazy values, tick-independent `Eq`,
+  and comparable speed, plus `limit = 0`, `setLimit`, `peek`/`member`/`clear`,
+  `NFData`, and a round-tripping `Show` (without `Foldable`/`Traversable`,
+  unbounded `Nothing` limits, or `IO` wrappers).
+- **vs. `lrucaching`:** requires only `Ord k` instead of `(Hashable k, Ord k)`,
+  keeps values lazy rather than WHNF-strict, ignores internal ticks in `Eq`,
+  supports `limit = 0`, and provides a fuller pure API (without `IO`/finalizer
+  wrappers or `HashPSQ`'s faster hash lookups).
+
+## Why another LRU cache (and AI involvement)
+
+This library came about as I was working on another application of mine that is
+using `lrucaching`, and was debating how to handle the fact that I had to pin
+`lrucaching` for a long while (it only recently re-entered Stackage, and was not
+yet in LTS), plus bounds changes took months to be accepted. The other
+alternative was `lrucache`, which was in Stackage, but had no recent release and
+was kept alive via Hackage bound revisions.
+
+Claude suggested a home-grown replacement is easy to do, if wanted or if
+`lrucache` stopped working, at which point I asked the key question: "If we
+do our own version, could we build one that is better suited to our target
+usage?" And this triggered the investigation on the weighted approach.
+
+I discussed _at length_ the design plan and various options with Claude, and
+afterwards, Gemini 4 Neon implemented the library, test suite, benchmarks, and
+documentation. I personally reviewed the library code (less thoroughly the test
+suite), which led to several simplifications. Afterwards, Gemini 4 Carbon and
+Claude Opus 5.5 independently ran adversarial reviews of the implementation,
+tests, and CI, uncovering a GHC 9.12+ test compatibility issue, missing
+`INLINABLE` pragmas, a lazy return thunk in `lookup`, and several test and
+documentation gaps, all of which were subsequently fixed.
+
+The code was written, and will continue to be maintained, via AI models. Quality
+pull requests are of course welcome, and to avoid the problems of outdated
+GHC/package versions, I intend to be proactive in keeping this library well
+maintained, as long as the repository is not marked archived.
+
 ## Building, testing, and benchmarking
 
 ```sh
@@ -111,14 +153,14 @@ cabal bench weighted-lru-cache-compare -f compare-benchmarks
 
 Sample measurements on `aarch64-linux` (GHC 9.10.3, `-O1`, `Int` keys, unit weights):
 
-| Entries | Operation | `weighted-lru-cache` (`OrdPSQ`) | `lrucache` (`Data.Map`) | `lrucaching` (`HashPSQ`) |
-| --- | --- | ---: | ---: | ---: |
-| 10 | `lookup/hit` | 212 ns | 197 ns | 88 ns |
-| 10 | `insert/evict-1` | 161 ns | 248 ns | 80 ns |
-| 1,000 | `lookup/hit` | 470 ns | 479 ns | 151 ns |
-| 1,000 | `insert/evict-1` | 542 ns | 663 ns | 174 ns |
-| 100,000 | `lookup/hit` | 790 ns | 774 ns | 226 ns |
-| 100,000 | `insert/evict-1` | 1.00 µs | 956 ns | 246 ns |
+| Entries | Operation        | `weighted-lru-cache` (`OrdPSQ`) | `lrucache` (`Data.Map`) | `lrucaching` (`HashPSQ`) |
+| ------- | ---------------- | ------------------------------: | ----------------------: | -----------------------: |
+| 10      | `lookup/hit`     |                          212 ns |                  197 ns |                    88 ns |
+| 10      | `insert/evict-1` |                          161 ns |                  248 ns |                    80 ns |
+| 1,000   | `lookup/hit`     |                          470 ns |                  479 ns |                   151 ns |
+| 1,000   | `insert/evict-1` |                          542 ns |                  663 ns |                   174 ns |
+| 100,000 | `lookup/hit`     |                          790 ns |                  774 ns |                   226 ns |
+| 100,000 | `insert/evict-1` |                         1.00 µs |                  956 ns |                   246 ns |
 
 `weighted-lru-cache` uses `OrdPSQ` (requiring only `Ord k`) and tracks
 `lrucache` closely; `lrucaching` is faster on `Hashable` keys such as `Int`
