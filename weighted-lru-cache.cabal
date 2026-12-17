@@ -22,6 +22,7 @@ copyright:          (c) 2026 Iustin Pop
 category:           Data, Caching
 build-type:         Simple
 extra-doc-files:    README.md
+                    CHANGES.md
 
 tested-with:        GHC == 9.10
                   , GHC == 9.12
