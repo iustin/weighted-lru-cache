@@ -200,7 +200,11 @@ empty !pol !lim
 fromList :: (HasCallStack, Ord k) => Oversized -> Weight -> [(k, Weight, v)] -> WeightedLRU k v
 fromList !pol !lim xs
   | lim < 0   = negativeLimitError "fromList" lim
-  | otherwise = foldl' (\acc (k, w, v) -> insert k w v acc) (WeightedLRU pol lim 0 0 OrdPSQ.empty) (reverse xs)
+  | otherwise =
+      foldl'
+        (\acc (k, w, v) -> if w < 0 then negativeWeightError "fromList" w else insert k w v acc)
+        (WeightedLRU pol lim 0 0 OrdPSQ.empty)
+        (reverse xs)
 {-# INLINABLE fromList #-}
 
 -- | /O(1)/. The cache's weight limit.
@@ -257,8 +261,8 @@ insert k !w v c
           !q4 = OrdPSQ.insert k tk (Entry w v) q3
       in c { cacheTotal = tot2 + w, cacheTick = tk + 1, cacheQueue = q4 }
   where
-    !lim = cacheLimit c
-    !pol = cacheOversized c
+    lim = cacheLimit c
+    pol = cacheOversized c
 {-# INLINABLE insert #-}
 
 -- | /O(log n)/ amortized (plus /O(k log k)/ for @k@ evicted entries under
@@ -298,8 +302,8 @@ insertView k !w v c
           !c' = c { cacheTotal = tot2 + w, cacheTick = tk + 1, cacheQueue = q4 }
       in (Inserted mRepl ev True, c')
   where
-    !lim = cacheLimit c
-    !pol = cacheOversized c
+    lim = cacheLimit c
+    pol = cacheOversized c
 {-# INLINABLE insertView #-}
 
 -- | /O(log n)/. Look up a key in the cache. If present, returns its value and
