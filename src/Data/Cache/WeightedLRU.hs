@@ -14,9 +14,33 @@
 -- * Under 'Refuse', @'total' c <= 'limit' c@ always holds.
 -- * Under 'KeepAlone', @'total' c <= 'limit' c || 'size' c == 1@ always holds.
 --
--- Structure and weights are strict; values are stored lazily. If you cache
--- computations in an @IORef@ or @TVar@, force each value before inserting so
--- thunks are not retained inside the cache.
+-- === Zero weights and memory bounds
+--
+-- Zero-weight entries are allowed and never trigger eviction on their own
+-- (except when inserted next to a single oversized entry under 'KeepAlone').
+-- In workloads where payloads can be empty (0-byte files, 0-hit searches),
+-- passing raw payload sizes allows zero-weight entries to accumulate without
+-- bound. Guard weights with @max 1 w@, or better, include per-entry overhead
+-- directly (@entryOverhead + payloadCost@, e.g. @128 + BS.length bs@ or
+-- @10 + Map.size res@), which automatically bounds the entry count to at most
+-- @'limit' c \`div\` entryOverhead@ in the same budget.
+--
+-- === Strictness, complexity, and concurrency
+--
+-- * Structure and weights are strict; values are stored lazily. Store the cache
+--   in an @IORef@ with @atomicModifyIORef'@ (WHNF is enough because the
+--   structure is spine-strict) and force each value before inserting so thunks
+--   are not retained inside the cache.
+-- * Amortized @O(log n)@ insert bounds assume single-threaded (ephemeral) use;
+--   reusing the same pre-eviction cache value persistently can incur single-call
+--   @O(n log n)@ eviction repeatedly.
+-- * Because 'lookup' updates recency order on every hit, storing a cache with
+--   large variable-weight evictions in a @TVar@ can cause STM retry starvation
+--   under heavy concurrent reads; prefer @IORef@ with @atomicModifyIORef'@ or
+--   sharded @MVar@s for such workloads.
+-- * Keys must have a lawful total 'Prelude.Ord' instance (as with @Data.Map@ and
+--   @Data.OrdPSQ@); unlawful keys such as @NaN :: Double@ can corrupt tree
+--   routing and 'total'.
 --
 -- This module is designed to be imported qualified:
 --

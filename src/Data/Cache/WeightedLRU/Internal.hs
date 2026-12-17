@@ -66,13 +66,17 @@ import Prelude hiding (lookup, null)
 -- | Non-negative cost associated with a cache entry or a cache's total limit.
 --
 -- Passing a negative weight or limit is a programming error and raises an
--- exception via 'error' (with 'HasCallStack'). Callers that want a total
--- interface can guard weights with @'max' 0 w@, or @'max' 1 w@ to also prevent
--- zero-weight entries from growing the cache without bound.
+-- exception via 'error' (with 'HasCallStack'). Callers computing weights from
+-- untrusted or unsigned sizes should guard against negative values or 'Int'
+-- wrap-around: pass @'max' 0 w@ for a total insert, @'max' 1 w@ to prevent
+-- unbounded zero-weight accumulation, or @entryOverhead + 'max' 0 payloadCost@
+-- to account for per-entry overhead and bound entry count to at most
+-- @'limit' c \`div\` entryOverhead@.
 type Weight = Int
 
--- | Monotonically increasing logical timestamp used to order entries by
--- recency of use (smaller ticks are older / least recently used).
+-- | Logical timestamp used to order entries by recency of use (smaller ticks
+-- are older \/ least recently used). Resets on 'clear', oversized 'KeepAlone'
+-- inserts, or counter renumbering at 'maxBound'.
 type Tick = Int64
 
 -- | Value wrapper stored inside the underlying 'OrdPSQ'.
@@ -185,9 +189,9 @@ empty !pol !lim
   | lim < 0   = negativeLimitError "empty" lim
   | otherwise = WeightedLRU pol lim 0 0 OrdPSQ.empty
 
--- | /O(n log n)/. Construct a cache from a list of @(key, weight, value)@
--- triples ordered most recently used first (the same order produced by
--- 'toList').
+-- | /O(m log n)/ time and /O(m)/ transient space for an input list of length
+-- @m@. Construct a cache from a list of @(key, weight, value)@ triples ordered
+-- most recently used first (the same order produced by 'toList').
 --
 -- Semantically equivalent to inserting the entries from last to first into
 -- @'empty' pol lim@:
@@ -195,6 +199,11 @@ empty !pol !lim
 -- @
 -- fromList pol lim = foldr (\\(k, w, v) -> insert k w v) (empty pol lim)
 -- @
+--
+-- Reverses the input spine up front so large lists do not overflow the stack,
+-- which holds /O(m)/ transient list space regardless of @lim@. Zero-weight
+-- entries follow the same rules as 'insert' (guard with @'max' 1 w@ or
+-- @entryOverhead + w@ if bounding entry count).
 --
 -- For every cache @c@, @'fromList' ('oversized' c) ('limit' c) ('toList' c) == c@.
 -- Calls 'error' (with 'HasCallStack') if the limit or any entry weight is
@@ -229,19 +238,20 @@ size = OrdPSQ.size . cacheQueue
 null :: WeightedLRU k v -> Bool
 null = OrdPSQ.null . cacheQueue
 
--- | /O(log n)/ amortized. Insert a key, weight, and value as the most recently
--- used entry, evicting least recently used entries as needed so the cache
--- satisfies its invariant.
+-- | /O(log n)/ amortized (single-threaded); /O((k + 1) log n)/ single-call
+-- worst case when evicting @k@ entries. Insert a key, weight, and value as the
+-- most recently used entry, evicting least recently used entries as needed so
+-- the cache satisfies its invariant.
 --
 -- * Re-inserting an existing key replaces its weight and value and marks it
 --   most recently used.
 -- * If @w > 'limit' c@: under 'Refuse', the entry is not stored (and any
 --   existing entry for @k@ is removed); under 'KeepAlone', everything else is
---   evicted and the new entry is stored alone.
+--   evicted in /O(1)/ and the new entry is stored alone.
 -- * Zero-weight entries are allowed and never cause eviction on their own
 --   (except when inserted next to a single oversized entry under 'KeepAlone'),
 --   so a cache of only zero-weight entries can grow without bound. Pass
---   @'max' 1 w@ if you want a strict bound on entry count as well.
+--   @'max' 1 w@ or @entryOverhead + w@ to bound entry count as well.
 -- * Calls 'error' (with 'HasCallStack') if @w < 0@.
 insert :: (HasCallStack, Ord k) => k -> Weight -> v -> WeightedLRU k v -> WeightedLRU k v
 insert k !w v c
@@ -267,10 +277,16 @@ insert k !w v c
     pol = cacheOversized c
 {-# INLINABLE insert #-}
 
--- | /O(log n)/ amortized (plus /O(k log k)/ for @k@ evicted entries under
+-- | /O(log n)/ amortized (single-threaded); /O((k + 1) log n)/ single-call
+-- worst case for @k@ evicted entries (or /O(log n + k log k)/ under
 -- 'KeepAlone' when inserting an oversized entry). Like 'insert', but also
 -- returns an t'Inserted' summary describing any replaced entry, all evicted
 -- entries (oldest first), and whether the new entry was stored.
+--
+-- Under 'KeepAlone' with @w > 'limit' c@, the 'evicted' list is built lazily
+-- from the previous queue so callers that ignore 'evicted' avoid sorting it;
+-- force or discard the t'Inserted' value promptly if you do not want the old
+-- queue retained.
 --
 -- Calls 'error' (with 'HasCallStack') when the result pair is evaluated if
 -- @w < 0@.
