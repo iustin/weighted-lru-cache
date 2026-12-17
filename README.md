@@ -124,6 +124,21 @@ Sample measurements on `aarch64-linux` (GHC 9.10.3, `-O1`, `Int` keys, unit weig
 `lrucache` closely; `lrucaching` is faster on `Hashable` keys such as `Int`
 because `HashPSQ` hashes keys into an `IntMap` radix tree.
 
+## Releasing
+
+1. Update `version:` and the `source-repository this` tag in
+   `weighted-lru-cache.cabal`, and rename the `## Unreleased changes` section
+   in `CHANGES.md` to `## Version X.Y.Z.W`. Commit these changes.
+2. Run `make release-tag`. It runs `make check-release` (verifying that the
+   version, tag, and changelog agree, no `Unreleased` section remains, and
+   `cabal check` passes), then creates the signed tag `vX.Y.Z.W`. You can run
+   `make hackage-dist` first to inspect the exact source and documentation
+   tarballs the workflow uploads.
+3. Push the tag. The release workflow runs `make check-tag`, builds and uploads
+   a Hackage candidate, and opens a draft GitHub release using the matching
+   `CHANGES.md` section (`make release-notes`) as its notes.
+4. Review and publish the Hackage candidate, then publish the GitHub draft.
+
 ## License
 
 BSD-3-Clause. See [LICENSE](LICENSE).

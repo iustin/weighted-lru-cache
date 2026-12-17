@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  # The tag must point at the commit whose cabal file already names
+  # that version, including the source-repository this tag. `make
+  # release-tag` creates such a tag; `make check-tag` verifies it.
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  hackage-candidate:
+    name: Upload Hackage candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Haskell
+        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2.13.0
+        with:
+          ghc-version: "latest"
+          cabal-version: "latest"
+
+      # This gates the whole release, not just the upload. It runs here
+      # because `cabal check` needs the toolchain set up above, and
+      # github-release only runs after this job succeeds.
+      - name: Check the tag against the cabal file and changelog
+        run: make check-tag TAG="$GITHUB_REF_NAME"
+
+      - name: Update Hackage index
+        run: cabal update
+
+      - name: Build the source and documentation archives
+        run: make hackage-dist HACKAGE_DIR="${RUNNER_TEMP}"
+
+      # publish: false uploads a candidate. Publishing it on Hackage
+      # is a separate, permanent step.
+      - name: Upload candidate
+        uses: haskell-actions/hackage-publish@73c1489054aa60b7aa082cdde9b51502d960c0e1 # v1.1
+        with:
+          hackageServer: https://hackage.haskell.org
+          hackageToken: ${{ secrets.HACKAGE_AUTH_TOKEN }}
+          packagesPath: ${{ runner.temp }}/packages
+          docsPath: ${{ runner.temp }}/docs
+          publish: false
+
+  # Runs only after the candidate upload succeeds, so a failed upload
+  # does not leave a draft release behind. This is the only job that
+  # can write to the repository, and it never sees the Hackage token.
+  github-release:
+    name: Draft GitHub release
+    needs: hackage-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          make -s release-notes > "${RUNNER_TEMP}/notes.md"
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file "${RUNNER_TEMP}/notes.md"
