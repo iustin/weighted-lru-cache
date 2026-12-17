@@ -53,7 +53,6 @@ module Data.Cache.WeightedLRU.Internal
     -- * Internal helpers
   , withTick
   , nextTick
-  , renumberQueue
   ) where
 
 import Control.DeepSeq (NFData (..))
@@ -416,10 +415,7 @@ withTick !t c
   | t < 0 || toInteger t < toInteger n =
       error $ "Data.Cache.WeightedLRU.Internal.withTick: tick " ++ show t ++ " is smaller than cache size " ++ show n
   | otherwise =
-      let sorted = entriesByTick compare (cacheQueue c)
-          !base = t - fromIntegral n
-          renumbered = zipWith (\(k, _, e) tk -> (k, tk, e)) sorted [base ..]
-          !q' = OrdPSQ.fromList renumbered
+      let !q' = renumberFrom (t - fromIntegral n) (cacheQueue c)
       in c { cacheTick = t, cacheQueue = q' }
   where
     !n = size c
@@ -428,18 +424,17 @@ withTick !t c
 nextTick :: WeightedLRU k v -> Tick
 nextTick = cacheTick
 
--- | /O(n log n)/. Renumber all entries in an 'OrdPSQ' to consecutive ticks
--- @0 .. size - 1@ preserving recency order, returning the next free tick and
--- the rebuilt queue.
+-- Internal helpers
+
+renumberFrom :: Ord k => Tick -> OrdPSQ k Tick (Entry v) -> OrdPSQ k Tick (Entry v)
+renumberFrom !base q =
+  OrdPSQ.fromList $ zipWith (\(k, _, e) tk -> (k, tk, e)) (entriesByTick compare q) [base ..]
+
 renumberQueue :: Ord k => OrdPSQ k Tick (Entry v) -> (Tick, OrdPSQ k Tick (Entry v))
 renumberQueue q =
-  let sorted = entriesByTick compare q
-      renumbered = zipWith (\(k, _, e) t -> (k, t, e)) sorted [0 :: Tick ..]
-      !q' = OrdPSQ.fromList renumbered
+  let !q' = renumberFrom 0 q
       !nextT = fromIntegral (OrdPSQ.size q')
   in (nextT, q')
-
--- Internal eviction helpers
 
 nextTickAndQueue :: Ord k => Tick -> OrdPSQ k Tick (Entry v) -> (Tick, OrdPSQ k Tick (Entry v))
 nextTickAndQueue !tk !q
