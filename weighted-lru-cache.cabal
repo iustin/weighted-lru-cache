@@ -30,6 +30,11 @@ source-repository head
   type:             git
   location:         https://github.com/iustin/weighted-lru-cache.git
 
+flag compare-benchmarks
+  description:      Build comparison benchmarks against lrucache and lrucaching
+  manual:           True
+  default:          False
+
 common warnings
   ghc-options:
     -Wall
@@ -63,3 +68,28 @@ test-suite weighted-lru-cache-test
                   , tasty-quickcheck >= 0.10 && < 0.12
                   , weighted-lru-cache
   default-language: Haskell2010
+
+benchmark weighted-lru-cache-bench
+  import:           warnings
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   bench
+  main-is:          Main.hs
+  build-depends:    base >= 4.20 && < 5
+                  , tasty-bench >= 0.3 && < 0.6
+                  , weighted-lru-cache
+  default-language: Haskell2010
+
+benchmark weighted-lru-cache-compare
+  import:           warnings
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   bench
+  main-is:          Compare.hs
+  default-language: Haskell2010
+  if flag(compare-benchmarks)
+    build-depends:  base >= 4.20 && < 5
+                  , lrucache >= 1.2 && < 1.3
+                  , lrucaching >= 0.3 && < 0.4
+                  , tasty-bench >= 0.3 && < 0.6
+                  , weighted-lru-cache
+  else
+    buildable:      False
