@@ -252,7 +252,7 @@ insert k !w v c
             Nothing                    -> (cacheTotal c, cacheQueue c)
             Just (_, Entry oldW _, q') -> (cacheTotal c - oldW, q')
           !target = lim - w
-          !(tot2, q2) = evictDrop target tot1 q1
+          !(tot2, q2) = evictDrop False target tot1 q1
           !(tk, q3) = nextTickAndQueue (cacheTick c) q2
           !q4 = OrdPSQ.insert k tk (Entry w v) q3
       in c { cacheTotal = tot2 + w, cacheTick = tk + 1, cacheQueue = q4 }
@@ -291,7 +291,7 @@ insertView k !w v c
             Nothing                       -> (Nothing, cacheTotal c, cacheQueue c)
             Just (_, Entry oldW oldV, q') -> (Just (oldW, oldV), cacheTotal c - oldW, q')
           !target = lim - w
-          !(ev, tot2, q2) = evictCollect target tot1 q1
+          !(ev, tot2, q2) = evictCollect False target tot1 q1
           !(tk, q3) = nextTickAndQueue (cacheTick c) q2
           !q4 = OrdPSQ.insert k tk (Entry w v) q3
           !c' = c { cacheTotal = tot2 + w, cacheTick = tk + 1, cacheQueue = q4 }
@@ -336,10 +336,7 @@ member k = OrdPSQ.member k . cacheQueue
 -- | /O(log n)/. Delete a key from the cache, returning the cache unchanged if
 -- the key is absent.
 delete :: Ord k => k -> WeightedLRU k v -> WeightedLRU k v
-delete k c = case OrdPSQ.deleteView k (cacheQueue c) of
-  Nothing                    -> c
-  Just (_, Entry oldW _, q') ->
-    c { cacheTotal = cacheTotal c - oldW, cacheQueue = q' }
+delete k c = maybe c snd (deleteView k c)
 
 -- | /O(log n)/. Delete a key from the cache, returning its @(weight, value)@
 -- and the updated cache if it was present.
@@ -349,6 +346,7 @@ deleteView k c = case OrdPSQ.deleteView k (cacheQueue c) of
   Just (_, Entry oldW oldV, q') ->
     let !c' = c { cacheTotal = cacheTotal c - oldW, cacheQueue = q' }
     in Just ((oldW, oldV), c')
+{-# INLINE deleteView #-}
 
 -- | /O(log n)/. Remove and return the least recently used (oldest) entry, if
 -- the cache is non-empty.
@@ -380,7 +378,8 @@ setLimit :: (HasCallStack, Ord k) => Weight -> WeightedLRU k v -> WeightedLRU k 
 setLimit !newLim c
   | newLim < 0 = error $ "Data.Cache.WeightedLRU.setLimit: negative limit " ++ show newLim
   | otherwise  =
-      let !(tot', q') = evictDropForPolicy (cacheOversized c) newLim (cacheTotal c) (cacheQueue c)
+      let !keepOne = cacheOversized c == KeepAlone
+          !(tot', q') = evictDrop keepOne newLim (cacheTotal c) (cacheQueue c)
       in c { cacheLimit = newLim, cacheTotal = tot', cacheQueue = q' }
 
 -- | /O(k log n)/ for @k@ evicted entries. Like 'setLimit', but also returns
@@ -394,7 +393,8 @@ setLimitView
 setLimitView !newLim c
   | newLim < 0 = error $ "Data.Cache.WeightedLRU.setLimitView: negative limit " ++ show newLim
   | otherwise  =
-      let !(ev, tot', q') = evictCollectForPolicy (cacheOversized c) newLim (cacheTotal c) (cacheQueue c)
+      let !keepOne = cacheOversized c == KeepAlone
+          !(ev, tot', q') = evictCollect keepOne newLim (cacheTotal c) (cacheQueue c)
           !c' = c { cacheLimit = newLim, cacheTotal = tot', cacheQueue = q' }
       in (ev, c')
 
@@ -448,61 +448,32 @@ nextTickAndQueue !tk !q
 
 evictDrop
   :: Ord k
-  => Weight
+  => Bool
+  -> Weight
   -> Weight
   -> OrdPSQ k Tick (Entry v)
   -> (Weight, OrdPSQ k Tick (Entry v))
-evictDrop !target = go
+evictDrop !keepOne !target = go
   where
     go !tot !q
       | tot <= target = (tot, q)
+      | keepOne, OrdPSQ.size q <= 1 = (tot, q)
       | otherwise = case OrdPSQ.minView q of
           Nothing                     -> (tot, q)
           Just (_, _, Entry ew _, q') -> go (tot - ew) q'
 
 evictCollect
   :: Ord k
-  => Weight
+  => Bool
+  -> Weight
   -> Weight
   -> OrdPSQ k Tick (Entry v)
   -> ([(k, Weight, v)], Weight, OrdPSQ k Tick (Entry v))
-evictCollect !target = go []
+evictCollect !keepOne !target = go []
   where
     go acc !tot !q
       | tot <= target = (reverse acc, tot, q)
-      | otherwise = case OrdPSQ.minView q of
-          Nothing -> (reverse acc, tot, q)
-          Just (ek, _, Entry ew ev, q') ->
-            go ((ek, ew, ev) : acc) (tot - ew) q'
-
-evictDropForPolicy
-  :: Ord k
-  => Oversized
-  -> Weight
-  -> Weight
-  -> OrdPSQ k Tick (Entry v)
-  -> (Weight, OrdPSQ k Tick (Entry v))
-evictDropForPolicy pol !lim = go
-  where
-    go !tot !q
-      | tot <= lim = (tot, q)
-      | KeepAlone <- pol, OrdPSQ.size q <= 1 = (tot, q)
-      | otherwise = case OrdPSQ.minView q of
-          Nothing                     -> (tot, q)
-          Just (_, _, Entry ew _, q') -> go (tot - ew) q'
-
-evictCollectForPolicy
-  :: Ord k
-  => Oversized
-  -> Weight
-  -> Weight
-  -> OrdPSQ k Tick (Entry v)
-  -> ([(k, Weight, v)], Weight, OrdPSQ k Tick (Entry v))
-evictCollectForPolicy pol !lim = go []
-  where
-    go acc !tot !q
-      | tot <= lim = (reverse acc, tot, q)
-      | KeepAlone <- pol, OrdPSQ.size q <= 1 = (reverse acc, tot, q)
+      | keepOne, OrdPSQ.size q <= 1 = (reverse acc, tot, q)
       | otherwise = case OrdPSQ.minView q of
           Nothing -> (reverse acc, tot, q)
           Just (ek, _, Entry ew ev, q') ->
