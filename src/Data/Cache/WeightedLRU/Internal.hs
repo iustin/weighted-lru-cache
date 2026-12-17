@@ -246,7 +246,7 @@ insert k !w v c
         Just (_, Entry oldW _, q') ->
           c { cacheTotal = cacheTotal c - oldW, cacheQueue = q' }
       KeepAlone ->
-        WeightedLRU pol lim w 1 (OrdPSQ.singleton k 0 (Entry w v))
+        c { cacheTotal = w, cacheTick = 1, cacheQueue = OrdPSQ.singleton k 0 (Entry w v) }
   | otherwise =
       let !(tot1, q1) = case OrdPSQ.deleteView k (cacheQueue c) of
             Nothing                    -> (cacheTotal c, cacheQueue c)
@@ -255,7 +255,7 @@ insert k !w v c
           !(tot2, q2) = evictDrop target tot1 q1
           !(tk, q3) = nextTickAndQueue (cacheTick c) q2
           !q4 = OrdPSQ.insert k tk (Entry w v) q3
-      in WeightedLRU pol lim (tot2 + w) (tk + 1) q4
+      in c { cacheTotal = tot2 + w, cacheTick = tk + 1, cacheQueue = q4 }
   where
     !lim = cacheLimit c
     !pol = cacheOversized c
@@ -284,7 +284,7 @@ insertView k !w v c
               Nothing                       -> (Nothing, cacheQueue c)
               Just (_, Entry oldW oldV, q') -> (Just (oldW, oldV), q')
             ev = toListOldestFirst q1
-            !c' = WeightedLRU pol lim w 1 (OrdPSQ.singleton k 0 (Entry w v))
+            !c' = c { cacheTotal = w, cacheTick = 1, cacheQueue = OrdPSQ.singleton k 0 (Entry w v) }
         in (Inserted mRepl ev True, c')
   | otherwise =
       let !(mRepl, tot1, q1) = case OrdPSQ.deleteView k (cacheQueue c) of
@@ -294,7 +294,7 @@ insertView k !w v c
           !(ev, tot2, q2) = evictCollect target tot1 q1
           !(tk, q3) = nextTickAndQueue (cacheTick c) q2
           !q4 = OrdPSQ.insert k tk (Entry w v) q3
-          !c' = WeightedLRU pol lim (tot2 + w) (tk + 1) q4
+          !c' = c { cacheTotal = tot2 + w, cacheTick = tk + 1, cacheQueue = q4 }
       in (Inserted mRepl ev True, c')
   where
     !lim = cacheLimit c
@@ -362,7 +362,7 @@ pop c = case OrdPSQ.minView (cacheQueue c) of
 -- | /O(1)/. Remove all entries from the cache, keeping its 'Oversized' policy
 -- and 'limit'.
 clear :: WeightedLRU k v -> WeightedLRU k v
-clear c = WeightedLRU (cacheOversized c) (cacheLimit c) 0 0 OrdPSQ.empty
+clear c = c { cacheTotal = 0, cacheTick = 0, cacheQueue = OrdPSQ.empty }
 
 -- | /O(k log n)/ for @k@ evicted entries. Change the cache's weight limit,
 -- evicting the oldest entries under the cache's 'Oversized' policy until the
