@@ -180,7 +180,7 @@ instance (NFData k, NFData v) => NFData (WeightedLRU k v) where
 -- both.
 empty :: HasCallStack => Oversized -> Weight -> WeightedLRU k v
 empty !pol !lim
-  | lim < 0   = error $ "Data.Cache.WeightedLRU.empty: negative limit " ++ show lim
+  | lim < 0   = negativeLimitError "empty" lim
   | otherwise = WeightedLRU pol lim 0 0 OrdPSQ.empty
 
 -- | /O(n log n)/. Construct a cache from a list of @(key, weight, value)@
@@ -199,8 +199,9 @@ empty !pol !lim
 -- negative.
 fromList :: (HasCallStack, Ord k) => Oversized -> Weight -> [(k, Weight, v)] -> WeightedLRU k v
 fromList !pol !lim xs
-  | lim < 0   = error $ "Data.Cache.WeightedLRU.fromList: negative limit " ++ show lim
+  | lim < 0   = negativeLimitError "fromList" lim
   | otherwise = foldl' (\acc (k, w, v) -> insert k w v acc) (WeightedLRU pol lim 0 0 OrdPSQ.empty) (reverse xs)
+{-# INLINABLE fromList #-}
 
 -- | /O(1)/. The cache's weight limit.
 limit :: WeightedLRU k v -> Weight
@@ -238,7 +239,7 @@ null = OrdPSQ.null . cacheQueue
 -- * Calls 'error' (with 'HasCallStack') if @w < 0@.
 insert :: (HasCallStack, Ord k) => k -> Weight -> v -> WeightedLRU k v -> WeightedLRU k v
 insert k !w v c
-  | w < 0 = error $ "Data.Cache.WeightedLRU.insert: negative weight " ++ show w
+  | w < 0 = negativeWeightError "insert" w
   | w > lim = case pol of
       Refuse -> case OrdPSQ.deleteView k (cacheQueue c) of
         Nothing                    -> c
@@ -258,6 +259,7 @@ insert k !w v c
   where
     !lim = cacheLimit c
     !pol = cacheOversized c
+{-# INLINABLE insert #-}
 
 -- | /O(log n)/ amortized (plus /O(k log k)/ for @k@ evicted entries under
 -- 'KeepAlone' when inserting an oversized entry). Like 'insert', but also
@@ -270,7 +272,7 @@ insertView
   :: (HasCallStack, Ord k)
   => k -> Weight -> v -> WeightedLRU k v -> (Inserted k v, WeightedLRU k v)
 insertView k !w v c
-  | w < 0 = error $ "Data.Cache.WeightedLRU.insertView: negative weight " ++ show w
+  | w < 0 = negativeWeightError "insertView" w
   | w > lim = case pol of
       Refuse -> case OrdPSQ.deleteView k (cacheQueue c) of
         Nothing ->
@@ -298,6 +300,7 @@ insertView k !w v c
   where
     !lim = cacheLimit c
     !pol = cacheOversized c
+{-# INLINABLE insertView #-}
 
 -- | /O(log n)/. Look up a key in the cache. If present, returns its value and
 -- an updated cache with the key marked as most recently used; otherwise
@@ -310,32 +313,40 @@ lookup k c
       in case mVal of
            Nothing -> Nothing
            Just v  -> Just (v, c { cacheTick = tk + 1, cacheQueue = q' })
-  | otherwise =
-      case OrdPSQ.lookup k (cacheQueue c) of
-        Nothing -> Nothing
-        Just (_, Entry w v) ->
-          let !(tk, q1) = renumberQueue (cacheQueue c)
-              !q2 = OrdPSQ.insert k tk (Entry w v) q1
-          in Just (v, c { cacheTick = tk + 1, cacheQueue = q2 })
+  | otherwise = lookupRenumber k c
   where
     bump _  Nothing                   = (Nothing, Nothing)
     bump tk (Just (_, e@(Entry _ v))) = (Just v, Just (tk, e))
+{-# INLINABLE lookup #-}
+
+lookupRenumber :: Ord k => k -> WeightedLRU k v -> Maybe (v, WeightedLRU k v)
+lookupRenumber k c =
+  case OrdPSQ.lookup k (cacheQueue c) of
+    Nothing -> Nothing
+    Just (_, Entry w v) ->
+      let !(tk, q1) = renumberQueue (cacheQueue c)
+          !q2 = OrdPSQ.insert k tk (Entry w v) q1
+      in Just (v, c { cacheTick = tk + 1, cacheQueue = q2 })
+{-# NOINLINE lookupRenumber #-}
 
 -- | /O(log n)/. Look up a key's value without updating its recency of use.
 peek :: Ord k => k -> WeightedLRU k v -> Maybe v
 peek k c = case OrdPSQ.lookup k (cacheQueue c) of
   Nothing             -> Nothing
   Just (_, Entry _ v) -> Just v
+{-# INLINABLE peek #-}
 
 -- | /O(log n)/. Check whether a key is present in the cache without updating
 -- its recency of use.
 member :: Ord k => k -> WeightedLRU k v -> Bool
 member k = OrdPSQ.member k . cacheQueue
+{-# INLINABLE member #-}
 
 -- | /O(log n)/. Delete a key from the cache, returning the cache unchanged if
 -- the key is absent.
 delete :: Ord k => k -> WeightedLRU k v -> WeightedLRU k v
 delete k c = maybe c snd (deleteView k c)
+{-# INLINABLE delete #-}
 
 -- | /O(log n)/. Delete a key from the cache, returning its @(weight, value)@
 -- and the updated cache if it was present.
@@ -355,6 +366,7 @@ pop c = case OrdPSQ.minView (cacheQueue c) of
   Just (k, _, Entry oldW oldV, q') ->
     let !c' = c { cacheTotal = cacheTotal c - oldW, cacheQueue = q' }
     in Just ((k, oldW, oldV), c')
+{-# INLINABLE pop #-}
 
 -- | /O(1)/. Remove all entries from the cache, keeping its 'Oversized' policy
 -- and 'limit'.
@@ -375,11 +387,12 @@ clear c = c { cacheTotal = 0, cacheTick = 0, cacheQueue = OrdPSQ.empty }
 -- Calls 'error' (with 'HasCallStack') if @newLimit < 0@.
 setLimit :: (HasCallStack, Ord k) => Weight -> WeightedLRU k v -> WeightedLRU k v
 setLimit !newLim c
-  | newLim < 0 = error $ "Data.Cache.WeightedLRU.setLimit: negative limit " ++ show newLim
+  | newLim < 0 = negativeLimitError "setLimit" newLim
   | otherwise  =
       let !keepOne = cacheOversized c == KeepAlone
           !(tot', q') = evictDrop keepOne newLim (cacheTotal c) (cacheQueue c)
       in c { cacheLimit = newLim, cacheTotal = tot', cacheQueue = q' }
+{-# INLINABLE setLimit #-}
 
 -- | /O(k log n)/ for @k@ evicted entries. Like 'setLimit', but also returns
 -- the list of evicted entries in eviction order (oldest first).
@@ -390,12 +403,13 @@ setLimitView
   :: (HasCallStack, Ord k)
   => Weight -> WeightedLRU k v -> ([(k, Weight, v)], WeightedLRU k v)
 setLimitView !newLim c
-  | newLim < 0 = error $ "Data.Cache.WeightedLRU.setLimitView: negative limit " ++ show newLim
+  | newLim < 0 = negativeLimitError "setLimitView" newLim
   | otherwise  =
       let !keepOne = cacheOversized c == KeepAlone
           !(ev, tot', q') = evictCollect keepOne newLim (cacheTotal c) (cacheQueue c)
           !c' = c { cacheLimit = newLim, cacheTotal = tot', cacheQueue = q' }
       in (ev, c')
+{-# INLINABLE setLimitView #-}
 
 -- | /O(n log n)/. Return all entries currently in the cache, ordered most
 -- recently used first.
@@ -419,12 +433,23 @@ withTick !t c
       in c { cacheTick = t, cacheQueue = q' }
   where
     !n = size c
+{-# INLINABLE withTick #-}
 
 -- | /O(1)/. Read the next logical tick counter that will be assigned.
 nextTick :: WeightedLRU k v -> Tick
 nextTick = cacheTick
 
 -- Internal helpers
+
+negativeLimitError :: HasCallStack => String -> Weight -> a
+negativeLimitError fn lim =
+  error $ "Data.Cache.WeightedLRU." ++ fn ++ ": negative limit " ++ show lim
+{-# NOINLINE negativeLimitError #-}
+
+negativeWeightError :: HasCallStack => String -> Weight -> a
+negativeWeightError fn w =
+  error $ "Data.Cache.WeightedLRU." ++ fn ++ ": negative weight " ++ show w
+{-# NOINLINE negativeWeightError #-}
 
 renumberFrom :: Ord k => Tick -> OrdPSQ k Tick (Entry v) -> OrdPSQ k Tick (Entry v)
 renumberFrom !base q =
@@ -435,11 +460,13 @@ renumberQueue q =
   let !q' = renumberFrom 0 q
       !nextT = fromIntegral (OrdPSQ.size q')
   in (nextT, q')
+{-# NOINLINE renumberQueue #-}
 
 nextTickAndQueue :: Ord k => Tick -> OrdPSQ k Tick (Entry v) -> (Tick, OrdPSQ k Tick (Entry v))
 nextTickAndQueue !tk !q
   | tk < maxBound = (tk, q)
   | otherwise     = renumberQueue q
+{-# INLINE nextTickAndQueue #-}
 
 evictDrop
   :: Ord k
@@ -456,6 +483,7 @@ evictDrop !keepOne !target = go
       | otherwise = case OrdPSQ.minView q of
           Nothing                     -> (tot, q)
           Just (_, _, Entry ew _, q') -> go (tot - ew) q'
+{-# INLINABLE evictDrop #-}
 
 evictCollect
   :: Ord k
@@ -473,6 +501,7 @@ evictCollect !keepOne !target = go []
           Nothing -> (reverse acc, tot, q)
           Just (ek, _, Entry ew ev, q') ->
             go ((ek, ew, ev) : acc) (tot - ew) q'
+{-# INLINABLE evictCollect #-}
 
 entriesByTick :: (Tick -> Tick -> Ordering) -> OrdPSQ k Tick (Entry v) -> [(k, Tick, Entry v)]
 entriesByTick cmp = sortBy (\(_, p1, _) (_, p2, _) -> cmp p1 p2) . OrdPSQ.toList
