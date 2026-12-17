@@ -3,7 +3,14 @@
 module Main (main) where
 
 import Control.DeepSeq (rnf)
-import Control.Exception (ErrorCall (..), evaluate, try)
+import Control.Exception
+  ( ErrorCall (..)
+  , SomeException
+  , displayException
+  , evaluate
+  , fromException
+  , try
+  )
 import Data.Cache.WeightedLRU (Inserted (..), Oversized (..), Weight, WeightedLRU)
 import qualified Data.Cache.WeightedLRU as LRU
 import qualified Data.Cache.WeightedLRU.Internal as Internal
@@ -630,9 +637,13 @@ assertThrowsWithCaller :: String -> IO a -> Assertion
 assertThrowsWithCaller desc action = do
   res <- try action
   case res of
-    Left (ErrorCallWithLocation _ loc) ->
+    Left (se :: SomeException) -> do
+      let rendered = displayException se
       assertBool
-        ("expected caller location 'test/Main.hs' in call stack for " ++ desc ++ ":\n" ++ loc)
-        ("test/Main.hs" `isInfixOf` loc)
+        ("expected ErrorCall from " ++ desc ++ ", got:\n" ++ rendered)
+        (isJust (fromException se :: Maybe ErrorCall))
+      assertBool
+        ("expected caller location 'test/Main.hs' in call stack for " ++ desc ++ ":\n" ++ rendered)
+        ("test/Main.hs" `isInfixOf` rendered)
     Right _ ->
       assertFailure ("expected ErrorCall from " ++ desc ++ ", but succeeded")
