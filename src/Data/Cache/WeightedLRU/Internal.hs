@@ -146,6 +146,8 @@ data WeightedLRU k v = WeightedLRU
 instance Functor (WeightedLRU k) where
   fmap f c =
     c { cacheQueue = OrdPSQ.map (\_ _ (Entry w v) -> Entry w (f v)) (cacheQueue c) }
+  x <$ c =
+    c { cacheQueue = OrdPSQ.map (\_ _ (Entry w _) -> Entry w x) (cacheQueue c) }
 
 instance (Eq k, Eq v) => Eq (WeightedLRU k v) where
   c1 == c2 =
@@ -499,12 +501,15 @@ evictCollect
 evictCollect !keepOne !target = go []
   where
     go acc !tot !q
-      | tot <= target = (reverse acc, tot, q)
-      | keepOne, OrdPSQ.size q <= 1 = (reverse acc, tot, q)
+      | tot <= target = done acc tot q
+      | keepOne, OrdPSQ.size q <= 1 = done acc tot q
       | otherwise = case OrdPSQ.minView q of
-          Nothing -> (reverse acc, tot, q)
+          Nothing -> done acc tot q
           Just (ek, _, Entry ew ev, q') ->
             go ((ek, ew, ev) : acc) (tot - ew) q'
+    done acc !tot !q =
+      let !ev = reverse acc
+      in (ev, tot, q)
 {-# INLINABLE evictCollect #-}
 
 entriesByTick :: (Tick -> Tick -> Ordering) -> OrdPSQ k Tick (Entry v) -> [(k, Tick, Entry v)]
