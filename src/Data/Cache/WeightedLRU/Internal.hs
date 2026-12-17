@@ -309,24 +309,24 @@ lookup :: Ord k => k -> WeightedLRU k v -> Maybe (v, WeightedLRU k v)
 lookup k c
   | cacheTick c < maxBound =
       let !tk = cacheTick c
-          (mVal, q') = OrdPSQ.alter (bump tk) k (cacheQueue c)
-      in case mVal of
+      in case OrdPSQ.deleteView k (cacheQueue c) of
            Nothing -> Nothing
-           Just v  -> Just (v, c { cacheTick = tk + 1, cacheQueue = q' })
+           Just (_, e@(Entry _ v), q1) ->
+             let !q2 = OrdPSQ.insert k tk e q1
+                 !c' = c { cacheTick = tk + 1, cacheQueue = q2 }
+             in Just (v, c')
   | otherwise = lookupRenumber k c
-  where
-    bump _  Nothing                   = (Nothing, Nothing)
-    bump tk (Just (_, e@(Entry _ v))) = (Just v, Just (tk, e))
 {-# INLINABLE lookup #-}
 
 lookupRenumber :: Ord k => k -> WeightedLRU k v -> Maybe (v, WeightedLRU k v)
 lookupRenumber k c =
   case OrdPSQ.lookup k (cacheQueue c) of
     Nothing -> Nothing
-    Just (_, Entry w v) ->
+    Just (_, e@(Entry _ v)) ->
       let !(tk, q1) = renumberQueue (cacheQueue c)
-          !q2 = OrdPSQ.insert k tk (Entry w v) q1
-      in Just (v, c { cacheTick = tk + 1, cacheQueue = q2 })
+          !q2 = OrdPSQ.insert k tk e q1
+          !c' = c { cacheTick = tk + 1, cacheQueue = q2 }
+      in Just (v, c')
 {-# NOINLINE lookupRenumber #-}
 
 -- | /O(log n)/. Look up a key's value without updating its recency of use.
