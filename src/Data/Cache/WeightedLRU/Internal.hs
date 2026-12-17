@@ -403,7 +403,7 @@ setLimitView !newLim c
 toList :: WeightedLRU k v -> [(k, Weight, v)]
 toList c =
   [ (k, w, v)
-  | (k, _, Entry w v) <- sortBy (\(_, p1, _) (_, p2, _) -> compare p2 p1) (OrdPSQ.toList (cacheQueue c))
+  | (k, _, Entry w v) <- entriesByTick (flip compare) (cacheQueue c)
   ]
 
 -- | /O(n log n)/. Set the cache's next tick counter to @t@ and renumber all
@@ -416,7 +416,7 @@ withTick !t c
   | t < 0 || toInteger t < toInteger n =
       error $ "Data.Cache.WeightedLRU.Internal.withTick: tick " ++ show t ++ " is smaller than cache size " ++ show n
   | otherwise =
-      let sorted = sortBy (\(_, p1, _) (_, p2, _) -> compare p1 p2) (OrdPSQ.toList (cacheQueue c))
+      let sorted = entriesByTick compare (cacheQueue c)
           !base = t - fromIntegral n
           renumbered = zipWith (\(k, _, e) tk -> (k, tk, e)) sorted [base ..]
           !q' = OrdPSQ.fromList renumbered
@@ -433,7 +433,7 @@ nextTick = cacheTick
 -- the rebuilt queue.
 renumberQueue :: Ord k => OrdPSQ k Tick (Entry v) -> (Tick, OrdPSQ k Tick (Entry v))
 renumberQueue q =
-  let sorted = sortBy (\(_, p1, _) (_, p2, _) -> compare p1 p2) (OrdPSQ.toList q)
+  let sorted = entriesByTick compare q
       renumbered = zipWith (\(k, _, e) t -> (k, t, e)) sorted [0 :: Tick ..]
       !q' = OrdPSQ.fromList renumbered
       !nextT = fromIntegral (OrdPSQ.size q')
@@ -479,8 +479,12 @@ evictCollect !keepOne !target = go []
           Just (ek, _, Entry ew ev, q') ->
             go ((ek, ew, ev) : acc) (tot - ew) q'
 
+entriesByTick :: (Tick -> Tick -> Ordering) -> OrdPSQ k Tick (Entry v) -> [(k, Tick, Entry v)]
+entriesByTick cmp = sortBy (\(_, p1, _) (_, p2, _) -> cmp p1 p2) . OrdPSQ.toList
+{-# INLINE entriesByTick #-}
+
 toListOldestFirst :: OrdPSQ k Tick (Entry v) -> [(k, Weight, v)]
 toListOldestFirst q =
   [ (k, w, v)
-  | (k, _, Entry w v) <- sortBy (\(_, p1, _) (_, p2, _) -> compare p1 p2) (OrdPSQ.toList q)
+  | (k, _, Entry w v) <- entriesByTick compare q
   ]
