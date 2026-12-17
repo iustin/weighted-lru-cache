@@ -21,6 +21,7 @@ jobs:
   cabal:
     name: Cabal (${{ matrix.os }}, GHC ${{ matrix.ghc }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +40,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Haskell
         uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2.13.0
@@ -67,6 +70,7 @@ jobs:
   stack:
     name: Stack (${{ matrix.resolver }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +81,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Stack
         uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2.13.0
