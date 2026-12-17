@@ -17,6 +17,7 @@ import qualified Data.Cache.WeightedLRU.Internal as Internal
 import Data.Int (Int64)
 import Data.List (isInfixOf)
 import Data.Maybe (isJust)
+import ReadmeExamples (runReadmeExamples)
 import Test.QuickCheck
 import Test.Tasty (TestTree, defaultMain, testGroup)
 import Test.Tasty.HUnit (Assertion, assertBool, assertEqual, assertFailure, testCase)
@@ -35,6 +36,7 @@ tests =
     , lazinessUnitTests
     , errorAndCallStackUnitTests
     , tickRenumberingUnitTests
+    , readmeExamplesUnitTests
     ]
 
 --------------------------------------------------------------------------------
@@ -740,6 +742,29 @@ tickRenumberingUnitTests =
         let c0 = Internal.withTick maxBound (LRU.fromList Refuse 10 [(1 :: Int, 2, "a")])
         assertEqual "miss" Nothing (LRU.lookup 99 c0)
     ]
+
+readmeExamplesUnitTests :: TestTree
+readmeExamplesUnitTests =
+  testGroup
+    "README examples"
+    [ testCase "compiled README examples execute cleanly" runReadmeExamples
+    , testCase "all fenced haskell blocks in README.md appear verbatim in test/ReadmeExamples.hs" $ do
+        readme <- readFile "README.md"
+        compiled <- readFile "test/ReadmeExamples.hs"
+        let blocks = extractHaskellBlocks (lines readme)
+        assertBool "expected at least 2 haskell blocks in README.md" (length blocks >= 2)
+        mapM_
+          (\blk -> assertBool ("README block missing from test/ReadmeExamples.hs:\n" ++ blk) (blk `isInfixOf` compiled))
+          blocks
+    ]
+  where
+    extractHaskellBlocks :: [String] -> [String]
+    extractHaskellBlocks [] = []
+    extractHaskellBlocks (l : ls)
+      | l == "```haskell" =
+          let (body, rest) = break (== "```") ls
+          in unlines body : extractHaskellBlocks (drop 1 rest)
+      | otherwise = extractHaskellBlocks ls
 
 assertThrowsErrorCall :: String -> IO a -> Assertion
 assertThrowsErrorCall msg action = do

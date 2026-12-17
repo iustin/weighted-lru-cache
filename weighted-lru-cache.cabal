@@ -21,6 +21,7 @@ maintainer:         Iustin Pop <iustin@k1024.org>
 copyright:          (c) 2026 Iustin Pop
 category:           Data, Caching
 build-type:         Simple
+extra-doc-files:    README.md
 
 tested-with:        GHC == 9.10
                   , GHC == 9.12
@@ -60,8 +61,11 @@ test-suite weighted-lru-cache-test
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test
   main-is:          Main.hs
+  other-modules:    ReadmeExamples
   build-depends:    base >= 4.20 && < 5
                   , QuickCheck >= 2.14 && < 2.18
+                  , bytestring >= 0.11 && < 0.13
+                  , containers >= 0.6 && < 0.9
                   , deepseq >= 1.4 && < 1.7
                   , tasty >= 1.4 && < 1.6
                   , tasty-hunit >= 0.10 && < 0.11
