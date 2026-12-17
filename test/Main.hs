@@ -9,8 +9,10 @@ import Control.Exception
   , displayException
   , evaluate
   , fromException
+  , someExceptionContext
   , try
   )
+import Control.Exception.Context (displayExceptionContext)
 import Data.Cache.WeightedLRU (Inserted (..), Oversized (..), Weight, WeightedLRU)
 import qualified Data.Cache.WeightedLRU as LRU
 import qualified Data.Cache.WeightedLRU.Internal as Internal
@@ -779,6 +781,7 @@ assertThrowsWithCaller desc expectedNeedle action = do
   case res of
     Left (se :: SomeException) -> do
       let rendered = displayException se
+          context = displayExceptionContext (someExceptionContext se)
       assertBool
         ("expected ErrorCall from " ++ desc ++ ", got:\n" ++ rendered)
         (isJust (fromException se :: Maybe ErrorCall))
@@ -786,7 +789,7 @@ assertThrowsWithCaller desc expectedNeedle action = do
         ("expected '" ++ expectedNeedle ++ "' in error for " ++ desc ++ ":\n" ++ rendered)
         (expectedNeedle `isInfixOf` rendered)
       assertBool
-        ("expected caller location 'test/Main.hs' in call stack for " ++ desc ++ ":\n" ++ rendered)
-        ("test/Main.hs" `isInfixOf` rendered)
+        ("expected caller location 'test/Main.hs' in exception context for " ++ desc ++ ":\n" ++ context)
+        ("test/Main.hs" `isInfixOf` context)
     Right _ ->
       assertFailure ("expected ErrorCall from " ++ desc ++ ", but succeeded")
