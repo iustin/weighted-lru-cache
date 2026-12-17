@@ -56,13 +56,25 @@ jobs:
         run: cabal update
 
       - name: Configure
-        run: cabal configure --enable-tests --enable-benchmarks --ghc-options=-Werror
+        run: cabal configure --enable-tests --enable-benchmarks --enable-coverage --ghc-options=-Werror
 
       - name: Build library, tests, and benchmarks
         run: cabal build all
 
       - name: Run tests
         run: cabal test all --test-show-details=direct
+
+      - name: Generate coverage report
+        uses: 8c6794b6/hpc-codecov-action@f943f40733e5390825b12d72165cad991e44340c # v4.3.0
+        with:
+          target: cabal:weighted-lru-cache-test
+          excludes: Main,ReadmeExamples,Paths_weighted_lru_cache
+
+      - name: Upload coverage report
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          name: codecov-${{ matrix.os }}-${{ matrix.ghc }}
 
       - name: Build Haddock documentation
         run: cabal haddock all

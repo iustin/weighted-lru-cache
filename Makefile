@@ -19,7 +19,7 @@ haddock:
 
 configure:
 	cabal clean
-	cabal configure --enable-tests --enable-benchmarks --ghc-options=-Werror
+	cabal configure --enable-tests --enable-benchmarks --enable-coverage --ghc-options=-Werror
 
 test:
 	cabal build all --enable-tests --enable-benchmarks

@@ -12,6 +12,7 @@ while keeping a small dependency footprint (`base`, `psqueues`, `deepseq`) and
 no built-in concurrency policy.
 
 [![CI](https://github.com/iustin/weighted-lru-cache/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iustin/weighted-lru-cache/actions/workflows/ci.yml)
+[![Codecov](https://img.shields.io/codecov/c/github/iustin/weighted-lru-cache)](https://codecov.io/gh/iustin/weighted-lru-cache)
 
 ## Examples
 
