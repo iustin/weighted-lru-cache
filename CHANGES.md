@@ -1,4 +1,6 @@
-## Unreleased changes
+## Version 0.1.0.0
+
+*released Fri, 18 Dec 2026*
 
 Initial release of `weighted-lru-cache` (`0.1.0.0`):
 
@@ -17,3 +19,5 @@ Initial release of `weighted-lru-cache` (`0.1.0.0`):
 * Model-based QuickCheck test suite, `tasty-bench` benchmarks (with an
   optional `compare-benchmarks` flag comparing against `lrucache` and
   `lrucaching`), and compiled README examples.
+
+For the rationale for this package, please see the README.md file.
