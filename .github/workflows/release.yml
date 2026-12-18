@@ -28,6 +28,11 @@ jobs:
           ghc-version: "latest"
           cabal-version: "latest"
 
+      - name: Install pandoc
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pandoc
+
       # This gates the whole release, not just the upload. It runs here
       # because `cabal check` needs the toolchain set up above, and
       # github-release only runs after this job succeeds.
@@ -66,6 +71,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Install pandoc
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pandoc
 
       - name: Create draft GitHub release
         env:

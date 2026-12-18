@@ -50,14 +50,17 @@ lint:
 	@rm -f report.html
 	hlint --report -c src test bench
 
-# Prints the CHANGES.md section for $(VERSION), without its heading.
-# Fails if the section is missing or empty.
+# Prints the CHANGES.md section for $(VERSION), without its heading,
+# unwrapped via pandoc so GitHub Releases does not turn 72-column wraps
+# into hard line breaks. Fails if the section is missing or empty.
 release-notes:
-	@awk -v ver="$(VERSION)" ' \
+	@set -e; \
+	notes=$$(awk -v ver="$(VERSION)" ' \
 	  $$1 == "##" { if (found) exit; found = (NF == 3 && $$2 == "Version" && $$3 == ver); next } \
 	  found { print; if (NF) content = 1 } \
 	  END { if (!content) { print "CHANGES.md has no entry for version " ver > "/dev/stderr"; exit 1 } } \
-	' CHANGES.md
+	' CHANGES.md); \
+	printf '%s\n' "$$notes" | pandoc -f gfm -t gfm --wrap=none
 
 # Checks that the cabal file and CHANGES.md are ready for releasing
 # $(VERSION), and that CHANGES.md has no Unreleased section left.
