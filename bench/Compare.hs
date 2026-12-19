@@ -4,6 +4,7 @@ import Control.Exception (evaluate)
 import qualified Data.Cache.LRU as LruCache
 import Data.Cache.WeightedLRU (Oversized (..), WeightedLRU)
 import qualified Data.Cache.WeightedLRU as WLRU
+import qualified Data.List as List
 import qualified Data.LruCache as LruCaching
 import Test.Tasty.Bench (Benchmark, bench, bgroup, defaultMain, whnf)
 
@@ -16,15 +17,15 @@ main = do
 
 buildWeighted :: Int -> WeightedLRU Int Int
 buildWeighted n =
-  foldl' (\c k -> WLRU.insert k 1 k c) (WLRU.empty Refuse n) [0 .. n - 1]
+  List.foldl' (\c k -> WLRU.insert k 1 k c) (WLRU.empty Refuse n) [0 .. n - 1]
 
 buildLruCache :: Int -> LruCache.LRU Int Int
 buildLruCache n =
-  foldl' (\c k -> LruCache.insert k k c) (LruCache.newLRU (Just (fromIntegral n))) [0 .. n - 1]
+  List.foldl' (\c k -> LruCache.insert k k c) (LruCache.newLRU (Just (fromIntegral n))) [0 .. n - 1]
 
 buildLruCaching :: Int -> LruCaching.LruCache Int Int
 buildLruCaching n =
-  foldl' (\c k -> LruCaching.insert k k c) (LruCaching.empty n) [0 .. n - 1]
+  List.foldl' (\c k -> LruCaching.insert k k c) (LruCaching.empty n) [0 .. n - 1]
 
 forceLookup :: (k -> c -> Maybe (v, c)) -> k -> c -> Bool
 forceLookup f k c = case f k c of

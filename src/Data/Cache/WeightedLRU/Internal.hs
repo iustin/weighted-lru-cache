@@ -57,7 +57,7 @@ module Data.Cache.WeightedLRU.Internal
 
 import Control.DeepSeq (NFData (..))
 import Data.Int (Int64)
-import Data.List (sortBy)
+import qualified Data.List as List
 import Data.OrdPSQ (OrdPSQ)
 import qualified Data.OrdPSQ as OrdPSQ
 import GHC.Stack (HasCallStack)
@@ -212,7 +212,7 @@ fromList :: (HasCallStack, Ord k) => Oversized -> Weight -> [(k, Weight, v)] -> 
 fromList !pol !lim xs
   | lim < 0   = negativeLimitError "fromList" lim
   | otherwise =
-      foldl'
+      List.foldl'
         (\acc (k, w, v) -> if w < 0 then negativeWeightError "fromList" w else insert k w v acc)
         (WeightedLRU pol lim 0 0 OrdPSQ.empty)
         (reverse xs)
@@ -529,7 +529,7 @@ evictCollect !keepOne !target = go []
 {-# INLINABLE evictCollect #-}
 
 entriesByTick :: (Tick -> Tick -> Ordering) -> OrdPSQ k Tick (Entry v) -> [(k, Tick, Entry v)]
-entriesByTick cmp = sortBy (\(_, p1, _) (_, p2, _) -> cmp p1 p2) . OrdPSQ.toList
+entriesByTick cmp = List.sortBy (\(_, p1, _) (_, p2, _) -> cmp p1 p2) . OrdPSQ.toList
 {-# INLINE entriesByTick #-}
 
 toListOldestFirst :: OrdPSQ k Tick (Entry v) -> [(k, Weight, v)]

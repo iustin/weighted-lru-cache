@@ -2,6 +2,7 @@ module Main (main) where
 
 import Data.Cache.WeightedLRU (Oversized (..), WeightedLRU)
 import qualified Data.Cache.WeightedLRU as LRU
+import qualified Data.List as List
 import Test.Tasty.Bench (Benchmark, bench, bgroup, defaultMain, env, whnf)
 
 main :: IO ()
@@ -14,7 +15,7 @@ main =
 
 buildCache :: Int -> WeightedLRU Int Int
 buildCache n =
-  foldl' (\c k -> LRU.insert k 1 k c) (LRU.empty Refuse n) [0 .. n - 1]
+  List.foldl' (\c k -> LRU.insert k 1 k c) (LRU.empty Refuse n) [0 .. n - 1]
 
 sizeGroup :: Int -> Benchmark
 sizeGroup n =

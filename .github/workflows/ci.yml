@@ -26,9 +26,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        # Last three GHC major releases, plus `latest` to catch upcoming
-        # releases before the list is updated.
+        # GHC 9.6 through 9.14, plus `latest` to catch upcoming releases
+        # before the list is updated.
         ghc:
+          - '9.6'
+          - '9.8'
           - '9.10'
           - '9.12'
           - '9.14'

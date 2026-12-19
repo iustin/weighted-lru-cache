@@ -1,3 +1,11 @@
+## Unreleased changes
+
+* Lower `base` lower bound from `4.20` to `4.18` so the package builds
+  on GHC 9.6 and 9.8 as well as 9.10–9.14 (including Hackage's doc
+  builder on GHC 9.8.4 and Debian 13 trixie's GHC 9.6.6).
+* Release workflow: unwrap `CHANGES.md` release notes via `pandoc` for
+  GitHub Releases.
+
 ## Version 0.1.0.0
 
 *released Fri, 18 Dec 2026*

@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 module Main (main) where
@@ -5,14 +6,18 @@ module Main (main) where
 import Control.DeepSeq (rnf)
 import Control.Exception
   ( ErrorCall (..)
+  , evaluate
+  , try
+#if MIN_VERSION_base(4,20,0)
   , SomeException
   , displayException
-  , evaluate
   , fromException
   , someExceptionContext
-  , try
+#endif
   )
+#if MIN_VERSION_base(4,20,0)
 import Control.Exception.Context (displayExceptionContext)
+#endif
 import Data.Cache.WeightedLRU (Inserted (..), Oversized (..), Weight, WeightedLRU)
 import qualified Data.Cache.WeightedLRU as LRU
 import qualified Data.Cache.WeightedLRU.Internal as Internal
@@ -779,6 +784,7 @@ assertThrowsWithCaller :: String -> String -> IO a -> Assertion
 assertThrowsWithCaller desc expectedNeedle action = do
   res <- try action
   case res of
+#if MIN_VERSION_base(4,20,0)
     Left (se :: SomeException) -> do
       let rendered = displayException se
           context = displayExceptionContext (someExceptionContext se)
@@ -791,5 +797,14 @@ assertThrowsWithCaller desc expectedNeedle action = do
       assertBool
         ("expected caller location 'test/Main.hs' in exception context for " ++ desc ++ ":\n" ++ context)
         ("test/Main.hs" `isInfixOf` context)
+#else
+    Left (ErrorCallWithLocation msg loc) -> do
+      assertBool
+        ("expected '" ++ expectedNeedle ++ "' in error for " ++ desc ++ ":\n" ++ msg)
+        (expectedNeedle `isInfixOf` msg)
+      assertBool
+        ("expected caller location 'test/Main.hs' in call stack for " ++ desc ++ ":\n" ++ loc)
+        ("test/Main.hs" `isInfixOf` loc)
+#endif
     Right _ ->
       assertFailure ("expected ErrorCall from " ++ desc ++ ", but succeeded")
