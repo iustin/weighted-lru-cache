@@ -1,6 +1,6 @@
 cabal-version:      2.4
 name:               weighted-lru-cache
-version:            0.1.0.0
+version:            0.1.0.1
 synopsis:           Pure LRU cache limited by total entry weight
 description:
   A small, pure Haskell LRU cache where each entry carries a caller-supplied
@@ -37,7 +37,7 @@ source-repository head
 source-repository this
   type:             git
   location:         https://github.com/iustin/weighted-lru-cache.git
-  tag:              v0.1.0.0
+  tag:              v0.1.0.1
 
 flag compare-benchmarks
   description:      Build comparison benchmarks against lrucache and lrucaching

@@ -1,4 +1,6 @@
-## Unreleased changes
+## Version 0.1.0.1
+
+*released Sat, 19 Dec 2026*
 
 * Lower `base` lower bound from `4.20` to `4.18` so the package builds
   on GHC 9.6 and 9.8 as well as 9.10–9.14 (including Hackage's doc
